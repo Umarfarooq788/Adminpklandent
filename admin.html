@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PK Legend | Admin Panel</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #eceff1; padding: 15px; display: flex; flex-direction: column; align-items: center; }
+        img { display: none !important; }
+
+        .panel-box { background: white; width: 100%; max-width: 500px; padding: 20px; border-radius: 12px; margin-bottom: 20px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); border-top: 5px solid #1c2b46; }
+        h2 { font-size: 1rem; margin-bottom: 15px; text-align: center; color: #1c2b46; text-transform: uppercase; }
+        
+        input, select { width: 100%; padding: 12px; margin-bottom: 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 1rem; outline: none; }
+        .main-btn { width: 100%; padding: 14px; background: #1c2b46; color: white; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; }
+
+        .tab-bar { display: flex; justify-content: center; gap: 5px; margin-bottom: 15px; }
+        .tab-item { padding: 10px; flex: 1; border: 1px solid #ccc; background: white; border-radius: 6px; font-size: 0.75rem; cursor: pointer; text-align: center; font-weight: bold; }
+        .tab-item.active { background: #1c2b46; color: white; border-color: #1c2b46; }
+
+        .list-row { background: #fff; padding: 12px; margin-bottom: 8px; border-radius: 10px; border: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
+        .list-info { flex: 1; margin-right: 10px; overflow: hidden; }
+        .list-name { font-weight: bold; color: #222; font-size: 0.85rem; display: block; }
+        .comment-msg { font-size: 0.8rem; color: #555; margin-top: 3px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+        .btn-group { display: flex; flex-direction: column; gap: 5px; flex-shrink: 0; } 
+        .edit-x { background: #ff9800; color: white; border: none; padding: 7px; border-radius: 5px; font-size: 0.7rem; cursor: pointer; font-weight: bold; width: 65px; }
+        .del-x { background: #f44336; color: white; border: none; padding: 7px; border-radius: 5px; font-size: 0.7rem; cursor: pointer; font-weight: bold; width: 65px; }
+
+        /* Chat Modal Styles */
+        #chatModal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1000; align-items: center; justify-content: center; padding: 10px; }
+        .modal-content { background: white; width: 100%; max-width: 450px; border-radius: 15px; display: flex; flex-direction: column; height: 80vh; }
+        .modal-header { padding: 15px; background: #1c2b46; color: white; border-radius: 15px 15px 0 0; display: flex; justify-content: space-between; }
+        #chatBoxBody { flex: 1; overflow-y: auto; padding: 15px; display: flex; flex-direction: column; gap: 8px; background: #f0f2f5; }
+        .bbl { padding: 8px 12px; border-radius: 10px; max-width: 80%; font-size: 0.9rem; }
+        .bbl-user { align-self: flex-start; background: #fff; color: #000; border: 1px solid #ddd; }
+        .bbl-admin { align-self: flex-end; background: #1c2b46; color: #fff; }
+    </style>
+</head>
+<body>
+
+<div class="panel-box">
+    <h2 id="topTitle">🚀 Posting Panel</h2>
+    <input type="hidden" id="postId">
+    <select id="catBox">
+        <option value="tools">Premium App</option>
+        <option value="codes">Website Code</option>
+    </select>
+    <input type="text" id="imgBox" placeholder="Image URL">
+    <input type="text" id="titleBox" placeholder="Post Title">
+    <input type="text" id="linkBox" placeholder="Download Link">
+    <button class="main-btn" id="saveBtn" onclick="handleData()">PUBLISH NOW</button>
+</div>
+
+<div class="panel-box">
+    <h2>📦 Management</h2>
+    <div class="tab-bar">
+        <div class="tab-item active" id="t-tools" onclick="tab('tools')">Apps</div>
+        <div class="tab-item" id="t-codes" onclick="tab('codes')">Codes</div>
+        <div class="tab-item" id="t-comments" onclick="tab('comments')">Comments</div>
+        <div class="tab-item" id="t-chats" onclick="tab('chats')">Support</div>
+    </div>
+    <div id="listView">Loading...</div>
+</div>
+
+<div id="chatModal">
+    <div class="modal-content">
+        <div class="modal-header"><span id="chattingWith">User</span><span onclick="closeChat()" style="cursor:pointer">✖</span></div>
+        <div id="chatBoxBody"></div>
+        <div style="padding:10px; display:flex; gap:5px; border-top:1px solid #eee;">
+            <input type="text" id="adminReplyInput" style="flex:1; margin-bottom:0;" placeholder="Type reply...">
+            <button onclick="sendAdminReply()" style="padding:10px; background:#1c2b46; color:white; border:none; border-radius:8px;">Send</button>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getFirestore, collection, addDoc, onSnapshot, query, orderBy, deleteDoc, doc, updateDoc, where } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+const firebaseConfig = {
+    apiKey: "AIzaSyAs4yAh_TAZqeJ-afpb6yiyq1ja1Ilaq0E",
+    authDomain: "pk-legend-tool.firebaseapp.com",
+    projectId: "pk-legend-tool",
+    storageBucket: "pk-legend-tool.firebasestorage.app",
+    messagingSenderId: "747152911726",
+    appId: "1:747152911726:web:ca092c5db52e84c9f8657f"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+let activeTab = 'tools';
+let activeUser = "";
+
+window.handleData = async () => {
+    const id = document.getElementById('postId').value;
+    const cat = document.getElementById('catBox').value;
+    const payload = {
+        img: document.getElementById('imgBox').value.trim(),
+        title: document.getElementById('titleBox').value.trim(),
+        download: document.getElementById('linkBox').value.trim(),
+        time: Date.now()
+    };
+    if(!payload.title) return alert("Title lazmi hai!");
+    if(id) { await updateDoc(doc(db, cat, id), payload); alert("Updated!"); }
+    else { await addDoc(collection(db, cat), payload); alert("Posted!"); }
+    location.reload();
+};
+
+window.tab = (name) => {
+    activeTab = name;
+    document.querySelectorAll('.tab-item').forEach(i => i.classList.remove('active'));
+    document.getElementById('t-'+name).classList.add('active');
+    render();
+};
+
+function render(){
+    const view = document.getElementById('listView');
+    onSnapshot(collection(db, activeTab), (snap)=>{
+        let dataList = [];
+        snap.forEach(s => dataList.push({id: s.id, ...s.data()}));
+        view.innerHTML = "";
+
+        if(activeTab === 'chats') {
+            const users = {};
+            dataList.forEach(m => { if(!users[m.user] || m.time > users[m.user].time) users[m.user] = m; });
+            Object.keys(users).forEach(u => {
+                view.innerHTML += `<div class="list-row" onclick="openUserChat('${u}')">
+                    <div class="list-info"><span class="list-name">👤 ${u}</span><span class="comment-msg">${users[u].text}</span></div>
+                    <div class="btn-group"><button class="reply-btn">OPEN</button></div></div>`;
+            });
+        } else if(activeTab === 'comments') {
+            dataList.sort((a,b) => b.time - a.time);
+            dataList.forEach(d => {
+                view.innerHTML += `<div class="list-row"><div class="list-info"><span class="list-name">👤 ${d.name}</span><span class="comment-msg">${d.message}</span></div>
+                    <div class="btn-group"><button class="del-x" onclick="goDel('${d.id}','comments')">DEL</button></div></div>`;
+            });
+        } else {
+            dataList.sort((a,b) => b.time - a.time);
+            dataList.forEach(d => {
+                view.innerHTML += `<div class="list-row"><div class="list-info"><span class="list-name">${d.title}</span></div>
+                    <div class="btn-group"><button class="edit-x" onclick="goEdit('${d.id}','${d.img}','${d.title}','${d.download}','${activeTab}')">EDIT</button>
+                    <button class="del-x" onclick="goDel('${d.id}','${activeTab}')">DEL</button></div></div>`;
+            });
+        }
+    });
+}
+
+window.openUserChat = (username) => {
+    activeUser = username;
+    document.getElementById('chattingWith').innerText = "Chat with: " + username;
+    document.getElementById('chatModal').style.display = "flex";
+    onSnapshot(query(collection(db, "chats"), where("user", "==", username)), (snap) => {
+        const chatBox = document.getElementById('chatBoxBody');
+        let msgs = []; snap.forEach(d => msgs.push(d.data()));
+        msgs.sort((a,b) => a.time - b.time);
+        chatBox.innerHTML = "";
+        msgs.forEach(m => {
+            const cls = m.type === 'admin' ? 'bbl-admin' : 'bbl-user';
+            chatBox.innerHTML += `<div class="bbl ${cls}">${m.text}</div>`;
+        });
+        chatBox.scrollTop = chatBox.scrollHeight;
+    });
+};
+
+window.sendAdminReply = async () => {
+    const input = document.getElementById('adminReplyInput');
+    if(!input.value.trim()) return;
+    await addDoc(collection(db, "chats"), { user: activeUser, text: input.value, time: Date.now(), type: "admin" });
+    input.value = "";
+};
+
+window.goEdit = (id, img, title, link, cat) => {
+    document.getElementById('postId').value = id;
+    document.getElementById('imgBox').value = img;
+    document.getElementById('titleBox').value = title;
+    document.getElementById('linkBox').value = link;
+    document.getElementById('catBox').value = cat;
+    window.scrollTo(0,0);
+};
+
+window.goDel = async (id, col) => { if(confirm("Delete this?")) await deleteDoc(doc(db, col, id)); };
+window.closeChat = () => document.getElementById('chatModal').style.display = "none";
+window.onload = () => tab('tools');
+</script>
+</body>
+</html>
